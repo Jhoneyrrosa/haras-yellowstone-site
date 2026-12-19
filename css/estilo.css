@@ -314,9 +314,20 @@ h3{font-size:1.12rem;letter-spacing:.03em}
 
 /* amazona e cavaleiro que descem com a rolagem */
 .trilha{display:none}
-.anim .trilha{display:block;position:fixed;inset:0;z-index:45;pointer-events:none;opacity:0;transition:opacity .5s;--cw:56px}
-.trilha__cavalo{position:absolute;left:0;top:0;width:var(--cw);aspect-ratio:300/240;filter:drop-shadow(0 6px 8px rgba(0,0,0,.6))}
+.anim .trilha{display:block;position:fixed;inset:0;z-index:45;pointer-events:none;opacity:0;transition:opacity .5s}
+:root{--cw:56px}
+.trilha__cavalo{position:absolute;left:0;top:0;width:var(--cw);aspect-ratio:300/240;filter:drop-shadow(0 6px 8px rgba(0,0,0,.6));transition:opacity .16s}
 .trilha__cavalo i{display:block;width:100%;height:100%;background:linear-gradient(165deg,#ffe7ae,var(--ouro) 48%,#a8741c);-webkit-mask:url(../assets/img/amazona.png) 0 0/1400% 100% no-repeat;mask:url(../assets/img/amazona.png) 0 0/1400% 100% no-repeat;animation:galope .6s steps(14,jump-none) infinite;animation-play-state:paused}
 .trilha__cavalo--ele i{transform:scaleX(-1);-webkit-mask-image:url(../assets/img/cavaleiro.png);mask-image:url(../assets/img/cavaleiro.png);animation-duration:.56s}
 .trilha__cavalo.is-galope i{animation-play-state:running}
+/* pistas: faixas sem texto onde os dois cruzam o site (tambores e salto) */
+.pista{display:none}
+.anim .pista{display:block;position:relative;isolation:isolate;height:calc(var(--cw)*1.9 + 64px);pointer-events:none}
+.pista::before{content:"";position:absolute;left:0;right:0;top:80%;height:1px;background:linear-gradient(90deg,transparent,rgba(227,168,58,.42) 10%,rgba(227,168,58,.42) 90%,transparent)}
+.pista::after{content:"";position:absolute;left:6%;right:6%;top:80%;height:calc(var(--cw)*.55);background:radial-gradient(50% 100% at 50% 0,rgba(227,168,58,.14),transparent 72%)}
+.pista .trilha__cavalo{transform-origin:50% 92%;opacity:0;will-change:transform}
+.tambor{position:absolute;left:0;top:0;z-index:2;width:calc(var(--cw)*.27);height:calc(var(--cw)*.4);border-radius:24%/13%;background:linear-gradient(90deg,#3d2409,#c98f2c 36%,#f6d48a 50%,#a8741c 72%,#3d2409);box-shadow:0 calc(var(--cw)*.05) calc(var(--cw)*.07) rgba(0,0,0,.55),inset 0 0 0 1px rgba(30,16,4,.5)}
+.tambor::before{content:"";position:absolute;inset:27% 0;border-block:max(1px,calc(var(--cw)*.024)) solid rgba(40,22,6,.72)}
+.salto{position:absolute;left:0;top:0;z-index:2;width:calc(var(--cw)*.5);height:calc(var(--cw)*.444);filter:drop-shadow(0 3px 4px rgba(0,0,0,.55))}
+.salto svg{display:block;width:100%;height:100%}
 @keyframes galope{from{-webkit-mask-position:0 0;mask-position:0 0}to{-webkit-mask-position:100% 0;mask-position:100% 0}}
