@@ -164,12 +164,68 @@
   /* ---------- 2. Amazona e cavaleiro acompanhando a rolagem ---------- */
   const trilha = $('.trilha'), marcaRodape = $('.rodape__marca');
   if (trilha && marcaRodape && !calmo) {
-    /* ela desce pela esquerda, ele pela direita; no fim param um de cada lado da logo do rodapé */
-    const pares = [
-      { el: $('.trilha__cavalo--ela', trilha), lado: -1, segue: 0.09, base: 0.2, x: 0, y: 0, puxa: 0 },
-      { el: $('.trilha__cavalo--ele', trilha), lado: 1, segue: 0.065, base: 0.27, x: 0, y: 0, puxa: 0 }
-    ];
-    let antes = scrollY, vel = 0, pronto = false, mexeu = 0, chega = 0;
+    /* ela desce pela esquerda, ele pela direita; nas pistas (faixas sem texto) os dois cruzam o site
+       e trocam de lado; no fim param um de cada lado da logo do rodapé */
+    const pares = ['ela', 'ele'].map((n, j) => {
+      const el = $('.trilha__cavalo--' + n, trilha);
+      return { el, i: el.firstElementChild, lado: j ? 1 : -1, segue: j ? 0.065 : 0.09, base: j ? 0.27 : 0.2, x: 0, y: 0, puxa: 0 };
+    });
+    const pistas = $$('.pista').map((el, k) => ({
+      el, k, tipo: el.dataset.pista, chave: '', cam: null, u: 0, vis: false,
+      cav: $$('.trilha__cavalo', el).map(c => ({ el: c, i: c.firstElementChild })),
+      s: [0, 0], preso: [false, false], dir: [1, 1]
+    }));
+
+    /* caminho de cada pista, amostrado a cada ~3px (ida da esquerda para a direita; a volta é espelhada).
+       c = para onde o cavalo aponta (1 direita, -1 esquerda, valores no meio = virando); far = lado de trás do tambor */
+    const monta = (p, W, H, cw, borda) => {
+      const G = H * 0.8, x0 = borda + cw / 2, x1 = W - x0, pts = [];
+      const reta = (ax, ay, bx, by) => {
+        const n = Math.max(2, Math.ceil(Math.hypot(bx - ax, by - ay) / 3));
+        for (let i = pts.length ? 1 : 0; i <= n; i++) pts.push({ x: lerp(ax, bx, i / n), y: lerp(ay, by, i / n), far: 0, c: 1, giro: 0 });
+      };
+      if (p.tipo === 'tambores') {
+        const rx = cw * 0.6, ry = cw * 0.2, xa = Math.max(W * 0.24, x0 + rx * 2.25);
+        const bs = [[xa, G], [W / 2, G - cw * 0.34], [W - xa, G]];
+        let px = x0, py = G;
+        bs.forEach(([bx, by], n) => {
+          reta(px, py, bx, by);
+          const m = Math.ceil(2 * Math.PI * rx / 3);
+          for (let i = 1; i <= m; i++) {
+            const a = 2 * Math.PI * i / m, co = Math.cos(a);
+            pts.push({ x: bx + rx * Math.sin(a), y: by - ry + ry * co, far: (1 - co) / 2, c: co, giro: 1 });
+          }
+          px = bx; py = by;
+          const t = $$('.tambor', p.el)[n];
+          if (t) t.style.transform = `translate(${(bx - cw * 0.135).toFixed(1)}px,${(by - ry + cw * 0.05 - cw * 0.4).toFixed(1)}px)`;
+        });
+        reta(px, py, x1, G);
+      } else {
+        const L = cw * 1.9, alto = cw * 0.46, obs = [W * 0.3, W * 0.7];
+        const n = Math.ceil((x1 - x0) / 3);
+        for (let i = 0; i <= n; i++) {
+          const x = lerp(x0, x1, i / n); let y = G;
+          obs.forEach(o => { const t = (x - (o - L / 2)) / L; if (t > 0 && t < 1) y = G - alto * 4 * t * (1 - t); });
+          pts.push({ x, y, far: 0, c: 1, giro: 0 });
+        }
+        obs.forEach((o, n) => { const e = $$('.salto', p.el)[n]; if (e) e.style.transform = `translate(${(o - cw * 0.25).toFixed(1)}px,${(G + 2 - cw * 0.444).toFixed(1)}px)`; });
+      }
+      const d = [0];
+      for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+      pts.forEach((q, i) => {
+        const a = pts[Math.max(0, i - 2)], b = pts[Math.min(pts.length - 1, i + 2)];
+        q.a = q.giro ? 0 : Math.atan2(b.y - a.y, Math.abs(b.x - a.x) || 1) * 57.3 * 0.55;
+      });
+      p.cam = { p: pts, d, L: d[d.length - 1], W };
+    };
+    const ponto = (cam, s, esp) => {
+      const alvo = s * cam.L, d = cam.d; let lo = 0, hi = d.length - 1;
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (d[m] <= alvo) lo = m; else hi = m; }
+      const A = cam.p[lo], B = cam.p[hi], t = clamp((alvo - d[lo]) / ((d[hi] - d[lo]) || 1), 0, 1), x = lerp(A.x, B.x, t);
+      return { x: esp ? cam.W - x : x, y: lerp(A.y, B.y, t), far: lerp(A.far, B.far, t), c: lerp(A.c, B.c, t) * (esp ? -1 : 1), a: lerp(A.a, B.a, t) * (esp ? -1 : 1) };
+    };
+
+    let antes = scrollY, vel = 0, pronto = false, mexeu = 0, chega = 0, cwAtual = 0;
     const passo = now => {
       requestAnimationFrame(passo);
       const w = innerWidth, h = innerHeight, sy = scrollY, bruto = sy - antes; antes = sy;
@@ -178,26 +234,69 @@
       const inicio = hero ? hero.offsetHeight - h * 0.5 : 0;
       const folga = (w - 1180) / 2, larga = folga >= 100;
       const cw = larga ? clamp(folga - 30, 76, 132) : w >= 700 ? 66 : 56, ch = cw * 0.8;
-      trilha.style.setProperty('--cw', cw + 'px');
+      if (cw !== cwAtual) { cwAtual = cw; raiz.style.setProperty('--cw', cw + 'px'); }
+      const borda = larga ? Math.max(4, folga - cw - 22) : 2;
       const r = marcaRodape.getBoundingClientRect();
       chega += ((r.top < h * 0.8 && r.bottom > 0 ? 1 : 0) - chega) * 0.07;
       const e = suave(clamp(chega, 0, 1));
       const andando = Math.abs(vel) > 0.45; if (andando) mexeu = now;
       const some = !larga && now - mexeu > 1100 && e < 0.5;
       trilha.style.opacity = sy > inicio && !some ? 1 : 0;
-      pares.forEach(q => {
+
+      pistas.forEach(p => {
+        const pr = p.r = p.el.getBoundingClientRect(), chave = pr.width + '|' + pr.height + '|' + cw + '|' + borda;
+        if (chave !== p.chave) { p.chave = chave; monta(p, pr.width, pr.height, cw, borda); }
+        p.vis = pr.bottom > 0 && pr.top < h;
+        p.u = clamp((h * 0.86 - (pr.top + pr.height / 2)) / (h * 0.6), 0, 1);
+      });
+
+      pares.forEach((q, j) => {
+        /* quem já cruzou uma pista está do outro lado */
+        const trocas = pistas.reduce((n, p) => n + (p.s[j] >= 0.5 ? 1 : 0), 0);
+        const lado = trocas % 2 ? -q.lado : q.lado;
         q.puxa += (clamp(vel * 9, -h * 0.2, h * 0.2) - q.puxa) * (Math.abs(vel) < 0.6 ? 0.03 : q.segue);
-        const borda = larga ? Math.max(4, folga - cw - 22) : 2;
-        let tx = q.lado < 0 ? borda : w - borda - cw;
+        let tx = lado < 0 ? borda : w - borda - cw;
         let ty = (q.base + 0.44 * prog) * h + q.puxa;
-        if (q.lado > 0 && !larga) ty = Math.min(ty, h - ch - 92); /* não passa por cima do botão do WhatsApp */
+        if (lado > 0 && !larga) ty = Math.min(ty, h - ch - 92); /* não passa por cima do botão do WhatsApp */
         if (e > 0.001) {
-          tx = lerp(tx, q.lado < 0 ? Math.max(2, r.left - cw * 0.98) : Math.min(w - cw - 2, r.right - cw * 0.02), e);
+          tx = lerp(tx, lado < 0 ? Math.max(2, r.left - cw * 0.98) : Math.min(w - cw - 2, r.right - cw * 0.02), e);
           ty = lerp(ty, r.top + r.height * 0.56 - ch / 2, e);
         }
+        let firme = 0.14, naPista = false;
+        pistas.forEach(p => {
+          const c = p.cav[j], esp = q.lado * (p.k % 2 ? -1 : 1) > 0; /* entra pela direita */
+          if (!p.vis) { p.s[j] = p.r.bottom <= 0 ? 1 : 0; if (p.preso[j]) { p.preso[j] = false; c.el.style.opacity = 0; } return; }
+          const sT = clamp(p.u * 1.22 - (j ? 0.22 : 0), 0, 1);
+          if (p.preso[j]) {
+            const lim = cw * 0.42 / p.cam.L, ds = clamp((sT - p.s[j]) * 0.16, -lim, lim);
+            if (Math.abs(ds) > 0.0004) p.dir[j] = ds > 0 ? 1 : -1;
+            p.s[j] += ds;
+          } else { p.s[j] = sT; p.dir[j] = 1; }
+          const P = ponto(p.cam, p.s[j], esp);
+          const vx = p.r.left + P.x - cw / 2, vy = p.r.top + P.y - ch * 0.92;
+          if (p.preso[j] && !(vy > 24 && vy < h - 2)) { p.preso[j] = false; q.x = vx; q.y = vy; }
+          else if (!p.preso[j]) {
+            /* vai ao encontro da pista e entra nela quando chega perto */
+            tx = vx; ty = clamp(vy, 30, h - ch * 0.5); firme = 0.26;
+            const dentro = vy > 34 && vy < h - ch * 0.4;
+            if (dentro && (!pronto || Math.hypot(q.x - vx, q.y - vy) < cw * 0.5 + Math.abs(vel) * 4)) p.preso[j] = true;
+          }
+          c.el.style.opacity = p.preso[j] ? 1 : 0;
+          if (p.preso[j]) {
+            naPista = true;
+            /* parado numa ponta, fica virado para dentro do site */
+            const v = p.s[j] > 0.995 ? -P.c : p.s[j] < 0.005 ? P.c : P.c * p.dir[j], sx = (v < 0 ? -1 : 1) * clamp(Math.abs(v) * 2.4, 0.2, 1);
+            c.el.style.transform = `translate3d(${(P.x - cw / 2).toFixed(1)}px,${(P.y - ch * 0.92).toFixed(1)}px,0) rotate(${P.a.toFixed(1)}deg) scale(${(1 - 0.14 * P.far).toFixed(3)})`;
+            c.i.style.transform = `scaleX(${sx.toFixed(3)})`;
+            c.el.style.zIndex = P.far > 0.5 ? 1 : 3;
+            c.el.classList.toggle('is-galope', andando || Math.abs(sT - p.s[j]) > 0.003);
+          }
+        });
         if (!pronto) { q.x = tx; q.y = ty; }
-        q.x += (tx - q.x) * 0.14; q.y += (ty - q.y) * 0.14;
+        q.x += (tx - q.x) * firme; q.y += (ty - q.y) * firme;
         q.el.style.transform = `translate3d(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px,0)`;
+        q.i.style.transform = `scaleX(${lado < 0 ? 1 : -1})`;
+        q.el.style.opacity = naPista ? 0 : 1;
         q.el.classList.toggle('is-galope', andando);
       });
       pronto = true;
