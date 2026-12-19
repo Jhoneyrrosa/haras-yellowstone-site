@@ -167,7 +167,8 @@ h3{font-size:1.12rem;letter-spacing:.03em}
 
 /* o haras */
 .sobre__grade{display:grid;gap:40px;align-items:center}
-.sobre__fotos{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:460px;margin-inline:auto;width:100%}
+.sobre__fotos{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:460px;margin:26px auto 46px;width:100%}
+@media (max-width:1059px){.sobre{padding-top:44px}.sobre__texto h2{margin-bottom:0}}
 .sobre__fotos .retrato--a{transform:rotate(-2.5deg)}
 .sobre__fotos .retrato--b{transform:rotate(2.5deg) translateY(18px)}
 .anim .sobre__fotos .rev{transform:translateY(26px)}
